@@ -12,6 +12,7 @@
 #include "hustmcl/application/launch_preparation.h"
 #include "hustmcl/application/modpack_import.h"
 #include "hustmcl/application/offline_controller.h"
+#include "hustmcl/application/popular_modpacks.h"
 #include "pixel_title_bar.h"
 #include "primary_action_bar.h"
 #include "settings_page.h"
@@ -19,6 +20,7 @@
 #include "theme.h"
 
 #include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -38,6 +40,7 @@
 #include <QSpinBox>
 #include <QStyle>
 #include <QStyleFactory>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 #include <QUrl>
@@ -216,6 +219,10 @@ public:
             pendingSearch = std::move(complete);
             return;
         }
+        if (customSearchPage.has_value()) {
+            complete(customSearchPage.value());
+            return;
+        }
         core::ContentPage page;
         page.offset = query.offset;
         page.limit = query.limit;
@@ -254,6 +261,7 @@ public:
     std::vector<SearchCall> searches;
     std::vector<VersionsCall> versionsCalls;
     std::vector<core::ContentVersion> versionResults;
+    std::optional<core::ContentPage> customSearchPage;
     std::optional<application::ContentError> searchError;
     std::optional<application::ContentError> versionsError;
     bool autoCompleteSearch = true;
@@ -261,6 +269,39 @@ public:
     int cancelCalls = 0;
     std::function<void(application::ContentResult<core::ContentPage>)> pendingSearch;
     std::function<void(application::ContentResult<std::vector<core::ContentVersion>>)> pendingVersions;
+};
+
+class FakePopularModpacksSource final : public application::PopularModpacksSource {
+public:
+    struct FetchCall {
+        QString operationId;
+        core::PopularModpacksQuery query;
+    };
+
+    void fetch(const QString& operationId,
+               const core::PopularModpacksQuery& query,
+               std::function<void(application::ContentResult<application::PopularModpacksBatch>)> complete) override
+    {
+        calls.push_back({operationId, query});
+        if (fetchError.has_value()) {
+            complete(fetchError.value());
+            return;
+        }
+        if (!autoComplete) {
+            pending = std::move(complete);
+            return;
+        }
+        complete(batchResult);
+    }
+
+    void cancel(const QString&) override { ++cancelCalls; }
+
+    std::vector<FetchCall> calls;
+    application::PopularModpacksBatch batchResult;
+    std::optional<application::ContentError> fetchError;
+    bool autoComplete = true;
+    int cancelCalls = 0;
+    std::function<void(application::ContentResult<application::PopularModpacksBatch>)> pending;
 };
 
 class FakeContentDownloadStore final : public application::ContentDownloadStore {
@@ -654,6 +695,9 @@ private slots:
     void marketEntryRequiresController();
     void marketPageSearchesPaginatesAndDownloads();
     void marketPageCancelsDownloadAndShowsErrors();
+    void marketMultiProviderSwitchAndApiKeyGuidance();
+    void marketPopularModpacksAutoLoadsAndShowsDownloadLinks();
+    void marketPopularModpacksReadableAtBothSizes();
     void homeImportWithoutControllerIsHidden();
     void homeImportRejectsMultipleAndRemoteDrops();
     void homeImportShowsPhasesProgressAndCommitLock();
@@ -3032,6 +3076,265 @@ void TestUi::emptyModpackInstanceListIsExplained()
     QVERIFY(bar);
     QCOMPARE(bar->primaryButton()->text(), QStringLiteral("启动游戏"));
     QVERIFY(!bar->primaryButton()->isEnabled());
+}
+
+void TestUi::marketMultiProviderSwitchAndApiKeyGuidance()
+{
+    FakeContentSource source;
+    FakeContentDownloadStore store;
+    application::ContentController controller(source, store);
+    hustmcl::ui::ContentMarketPage page(&controller);
+    page.resize(1120, 720);
+    page.show();
+    QCoreApplication::processEvents();
+
+    auto* provider = page.findChild<QComboBox*>(QStringLiteral("MarketProvider"));
+    auto* kind = page.findChild<QComboBox*>(QStringLiteral("MarketKind"));
+    auto* loader = page.findChild<QComboBox*>(QStringLiteral("MarketLoader"));
+    auto* search = page.findChild<QPushButton*>(QStringLiteral("MarketSearch"));
+    auto* results = page.findChild<QListWidget*>(QStringLiteral("MarketResults"));
+    auto* versions = page.findChild<QListWidget*>(QStringLiteral("MarketVersions"));
+    auto* linkField = page.findChild<QLineEdit*>(QStringLiteral("MarketDownloadLink"));
+    auto* openLinkBtn = page.findChild<QPushButton*>(QStringLiteral("MarketOpenLink"));
+    auto* bar = page.findChild<hustmcl::ui::PrimaryActionBar*>();
+    QVERIFY(provider && kind && loader && search && results && versions && linkField && openLinkBtn && bar);
+
+    // Switching to Hangar syncs kind -> Plugin and loaders -> Paper/Velocity/Waterfall
+    provider->setCurrentIndex(provider->findData(static_cast<int>(core::ContentProvider::Hangar)));
+    QCoreApplication::processEvents();
+    QCOMPARE(kind->count(), 1);
+    QCOMPARE(static_cast<core::ContentKind>(kind->currentData().toInt()), core::ContentKind::Plugin);
+    QVERIFY(loader->findData(QStringLiteral("paper")) >= 0);
+    QVERIFY(loader->findData(QStringLiteral("fabric")) < 0);
+
+    // Switching to CurseForge with ApiKeyRequired shows clear API_KEY_REQUIRED guidance
+    provider->setCurrentIndex(provider->findData(static_cast<int>(core::ContentProvider::CurseForge)));
+    QCoreApplication::processEvents();
+    source.searchError = application::ContentError::ApiKeyRequired;
+    search->click();
+    QCoreApplication::processEvents();
+    QVERIFY(joinedLabelText(page).contains(QStringLiteral("API_KEY_REQUIRED")));
+    QVERIFY(joinedLabelText(page).contains(QStringLiteral("HUSTMCL_CURSEFORGE_API_KEY")));
+
+    // Switching to FTB returns a link-only modpack and exposes its manifest link
+    source.searchError.reset();
+    core::ContentProject ftbProj;
+    ftbProj.provider = core::ContentProvider::Ftb;
+    ftbProj.id = "100";
+    ftbProj.slug = "ftb-stoneblock-3";
+    ftbProj.title = "FTB StoneBlock 3";
+    ftbProj.description = "Subterranean kingdom";
+    ftbProj.downloads = 2500000;
+    ftbProj.kind = core::ContentKind::Modpack;
+    ftbProj.pageUrl = "https://www.feed-the-beast.com/modpacks/100-ftb-stoneblock-3";
+    source.customSearchPage = core::ContentPage{{ftbProj}, 0, 20, 1};
+
+    core::ContentVersion ftbVer;
+    ftbVer.id = "100638";
+    ftbVer.projectId = "100";
+    ftbVer.name = "1.11.7";
+    ftbVer.number = "1.11.7";
+    ftbVer.releaseType = "release";
+    ftbVer.gameVersions = {"1.18.2"};
+    ftbVer.loaders = {"forge"};
+    ftbVer.provider = core::ContentProvider::Ftb;
+    ftbVer.downloadUrl = "https://api.feed-the-beast.com/v1/modpacks/public/modpack/100/100638";
+    ftbVer.linkKind = core::DownloadLinkKind::ManifestApi;
+    ftbVer.pageUrl = ftbProj.pageUrl;
+    source.versionResults = {ftbVer};
+
+    auto* sortBox = page.findChild<QComboBox*>(QStringLiteral("MarketSort"));
+    QVERIFY(sortBox && sortBox->isEnabled());
+    provider->setCurrentIndex(provider->findData(static_cast<int>(core::ContentProvider::Technic)));
+    QVERIFY(!sortBox->isEnabled());
+    provider->setCurrentIndex(provider->findData(static_cast<int>(core::ContentProvider::Ftb)));
+    QVERIFY(!sortBox->isEnabled());
+    QCoreApplication::processEvents();
+    QCOMPARE(static_cast<core::ContentKind>(kind->currentData().toInt()), core::ContentKind::Modpack);
+    search->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(results->count(), 1);
+    results->setCurrentRow(0);
+    QCoreApplication::processEvents();
+    QCOMPARE(versions->count(), 1);
+    versions->setCurrentRow(0);
+    QCoreApplication::processEvents();
+
+    QCOMPARE(linkField->text(), QStringLiteral("https://api.feed-the-beast.com/v1/modpacks/public/modpack/100/100638"));
+    QCOMPARE(bar->primaryButton()->text(), QStringLiteral("复制下载链接"));
+    QSignalSpy openSpy(&page, &hustmcl::ui::ContentMarketPage::openExternalUrlRequested);
+    openLinkBtn->click();
+    QCOMPARE(openSpy.count(), 1);
+    QCOMPARE(openSpy.takeFirst().at(0).toString(), linkField->text());
+}
+
+void TestUi::marketPopularModpacksAutoLoadsAndShowsDownloadLinks()
+{
+    FakeContentSource contentSource;
+    FakeContentDownloadStore contentStore;
+    application::ContentController contentController(contentSource, contentStore);
+
+    FakePopularModpacksSource popSource;
+    core::PopularModpack mrPack;
+    mrPack.provider = core::ContentProvider::Modrinth;
+    mrPack.id = "1KVo5zza";
+    mrPack.slug = "fabulously-optimized";
+    mrPack.title = "Fabulously Optimized";
+    mrPack.description = "Optimization pack";
+    mrPack.downloads = 20000000;
+    mrPack.versionId = "ThPPp2Yh";
+    mrPack.versionName = "16.0.0";
+    mrPack.gameVersions = {"1.21.1"};
+    mrPack.loaders = {"fabric"};
+    mrPack.downloadUrl = "https://cdn.modrinth.com/data/1KVo5zza/versions/ThPPp2Yh/FO.mrpack";
+    mrPack.linkKind = core::DownloadLinkKind::DirectArchive;
+    mrPack.fileName = "FO.mrpack";
+    mrPack.sha1 = std::string(40, 'a');
+    mrPack.fileSize = 172870;
+    mrPack.pageUrl = "https://modrinth.com/modpack/fabulously-optimized";
+    mrPack.directDownloadSupported = true;
+    mrPack.importSupported = true;
+
+    core::PopularModpack ftbPack;
+    ftbPack.provider = core::ContentProvider::Ftb;
+    ftbPack.id = "100";
+    ftbPack.slug = "ftb-stoneblock-3";
+    ftbPack.title = "FTB StoneBlock 3";
+    ftbPack.description = "Stone world";
+    ftbPack.downloads = 2500000;
+    ftbPack.versionId = "100638";
+    ftbPack.versionName = "1.11.7";
+    ftbPack.gameVersions = {"1.18.2"};
+    ftbPack.loaders = {"forge"};
+    ftbPack.downloadUrl = "https://api.feed-the-beast.com/v1/modpacks/public/modpack/100/100638";
+    ftbPack.linkKind = core::DownloadLinkKind::ManifestApi;
+    ftbPack.pageUrl = "https://www.feed-the-beast.com/modpacks/100-ftb-stoneblock-3";
+
+    core::PopularModpack techPack;
+    techPack.provider = core::ContentProvider::Technic;
+    techPack.id = "shivaxi-rlcraft";
+    techPack.slug = "shivaxi-rlcraft";
+    techPack.title = "RLCraft";
+    techPack.description = "Hardcore pack";
+    techPack.downloads = 1109459;
+    techPack.versionId = "2.9.3";
+    techPack.versionName = "2.9.3";
+    techPack.gameVersions = {"1.12.2"};
+    techPack.downloadUrl = "https://bhrepo.com/packs/rlcraft/modpack.zip";
+    techPack.linkKind = core::DownloadLinkKind::DirectArchive;
+    techPack.pageUrl = "https://www.technicpack.net/modpack/shivaxi-rlcraft";
+
+    popSource.batchResult.packs = {techPack, ftbPack, mrPack};
+    popSource.batchResult.statuses = {
+        {core::ContentProvider::Modrinth, application::ContentError::None, 1},
+        {core::ContentProvider::Ftb, application::ContentError::None, 1},
+        {core::ContentProvider::Technic, application::ContentError::None, 1},
+        {core::ContentProvider::CurseForge, application::ContentError::ApiKeyRequired, 0},
+    };
+
+    FakeContentDownloadStore popStore;
+    application::PopularModpacksController popController(popSource, popStore);
+
+    FakeModpackWorkspace workspace;
+    application::ModpackController modpackController(workspace, bundledModpackInstance());
+
+    UiGateway gateway;
+    gateway.home = realHomeSnapshot();
+    hustmcl::app::MainWindow window(&gateway, hustmcl::app::MainWindow::Mode::Real);
+    window.setContentController(&contentController);
+    window.setPopularModpacksController(&popController);
+    window.setModpackController(&modpackController);
+    window.show();
+    QCoreApplication::processEvents();
+
+    // Navigating to Market auto-triggers popular modpacks discovery
+    window.setCurrentPage(hustmcl::app::MainWindow::Page::Market);
+    QCoreApplication::processEvents();
+    QCOMPARE(popSource.calls.size(), std::size_t(1));
+
+    auto* page = window.contentMarketPage();
+    auto* tabPopular = page->findChild<QPushButton*>(QStringLiteral("MarketTabPopular"));
+    auto* statusStrip = page->findChild<QLabel*>(QStringLiteral("PopularStatusStrip"));
+    auto* popResults = page->findChild<QListWidget*>(QStringLiteral("PopularResults"));
+    auto* popUrl = page->findChild<QLineEdit*>(QStringLiteral("PopularDownloadUrl"));
+    auto* copyBtn = page->findChild<QPushButton*>(QStringLiteral("PopularCopyLink"));
+    auto* importBtn = page->findChild<QPushButton*>(QStringLiteral("PopularImportPack"));
+    auto* bar = page->findChild<hustmcl::ui::PrimaryActionBar*>();
+    QVERIFY(tabPopular && statusStrip && popResults && popUrl && copyBtn && importBtn && bar);
+    QVERIFY(tabPopular->text().contains(QStringLiteral("(3)")));
+
+    tabPopular->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(page->viewMode(), hustmcl::ui::ContentMarketPage::ViewMode::PopularModpacks);
+    QCOMPARE(popResults->count(), 3);
+    QVERIFY(statusStrip->text().contains(QStringLiteral("Modrinth 1 项")));
+    QVERIFY(statusStrip->text().contains(QStringLiteral("CurseForge 未配置密钥")));
+    QCOMPARE(popUrl->text(), QStringLiteral("https://cdn.modrinth.com/data/1KVo5zza/versions/ThPPp2Yh/FO.mrpack"));
+    QCOMPARE(bar->primaryButton()->text(), QStringLiteral("下载整合包"));
+
+    copyBtn->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(QGuiApplication::clipboard()->text(), popUrl->text());
+
+    // Selecting FTB pack updates URL and switches primary action to Copy Link
+    popResults->setCurrentRow(1);
+    QCoreApplication::processEvents();
+    QCOMPARE(popUrl->text(), QStringLiteral("https://api.feed-the-beast.com/v1/modpacks/public/modpack/100/100638"));
+    QCOMPARE(bar->primaryButton()->text(), QStringLiteral("复制下载链接"));
+
+    // Selecting Modrinth .mrpack, downloading, and clicking One-Click Import forwards to ModpackController without launching game
+    popResults->setCurrentRow(0);
+    QCoreApplication::processEvents();
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString downloadedMrpack = tempDir.filePath(QStringLiteral("FO.mrpack"));
+    {
+        QFile file(downloadedMrpack);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("mrpack");
+    }
+    bar->primaryButton()->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(popStore.calls.size(), std::size_t(1));
+    popStore.completeDownload(downloadedMrpack, false);
+    QCoreApplication::processEvents();
+    QVERIFY(importBtn->isVisible());
+    QVERIFY(importBtn->isEnabled());
+
+    importBtn->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(workspace.inspectCalls.size(), std::size_t(1));
+    QCOMPARE(window.currentPage(), hustmcl::app::MainWindow::Page::Home);
+    QCOMPARE(gateway.primaryRequests, 0);
+}
+
+void TestUi::marketPopularModpacksReadableAtBothSizes()
+{
+    FakeContentSource contentSource;
+    FakeContentDownloadStore contentStore;
+    application::ContentController contentController(contentSource, contentStore);
+    FakePopularModpacksSource popSource;
+    FakeContentDownloadStore popStore;
+    application::PopularModpacksController popController(popSource, popStore);
+
+    UiGateway gateway;
+    gateway.home = realHomeSnapshot();
+    hustmcl::app::MainWindow window(&gateway, hustmcl::app::MainWindow::Mode::Real);
+    window.setMarketAutoLoadEnabled(false);
+    window.setContentController(&contentController);
+    window.setPopularModpacksController(&popController);
+    window.setCurrentPage(hustmcl::app::MainWindow::Page::Market);
+    window.show();
+
+    for (const auto mode : {hustmcl::ui::ContentMarketPage::ViewMode::Search,
+                            hustmcl::ui::ContentMarketPage::ViewMode::PopularModpacks}) {
+        window.contentMarketPage()->setViewMode(mode);
+        for (const QSize size : {QSize(1120, 720), QSize(840, 460)}) {
+            window.resize(size);
+            QCoreApplication::processEvents();
+            QVERIFY(!window.grab().isNull());
+        }
+    }
 }
 
 QTEST_MAIN(TestUi)

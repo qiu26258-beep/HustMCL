@@ -7,6 +7,7 @@
 #include "hustmcl/application/frontend_gateway.h"
 #include "hustmcl/application/launcher_settings.h"
 #include "hustmcl/application/modpack_import.h"
+#include "hustmcl/application/popular_modpacks.h"
 #include "home_page.h"
 #include "install_page.h"
 #include "logs_page.h"
@@ -357,6 +358,35 @@ MainWindow::MainWindow(application::FrontendGateway* gateway, Mode mode, QWidget
         }
         QDesktopServices::openUrl(QUrl::fromLocalFile(file.absolutePath()));
     });
+    connect(m_market, &ui::ContentMarketPage::openExternalUrlRequested,
+            this, [this](const QString& url) {
+        if (!core::validSafeExternalUrl(url.toStdString(), true)) {
+            QMessageBox::information(
+                this, QStringLiteral("链接不可打开"),
+                QStringLiteral("该链接格式不受支持或包含不安全协议，已阻止打开。"));
+            return;
+        }
+        QDesktopServices::openUrl(QUrl(url, QUrl::StrictMode));
+    });
+    connect(m_market, &ui::ContentMarketPage::importDownloadedModpackRequested,
+            this, [this](const QString& filePath) {
+        if (!m_modpackController || filePath.isEmpty()) {
+            return;
+        }
+        const QFileInfo file(filePath);
+        if (!file.isFile()) {
+            QMessageBox::information(
+                this, QStringLiteral("整合包文件不可用"),
+                QStringLiteral("已下载的整合包文件不存在，请重新下载后再导入。"));
+            return;
+        }
+        if (!m_modpackController->importFile(file.absoluteFilePath())) {
+            QMessageBox::information(this, QStringLiteral("暂时无法导入"),
+                QStringLiteral("安装或游戏任务正在进行。请等任务结束后再导入，已下载的文件会保留。"));
+            return;
+        }
+        setCurrentPage(Page::Home);
+    });
 
     connect(m_gateway, &application::FrontendGateway::homeChanged,
             this, &MainWindow::applyHomeSnapshot);
@@ -426,6 +456,9 @@ void MainWindow::setCurrentPage(Page page)
     m_stack->setCurrentIndex(index);
     m_sidebar->setCurrentPage(index);
     m_sidebar->setArtworkVisible(index == 1 && m_decorationsVisible);
+    if (index == 4 && m_mode == Mode::Real && m_marketAutoLoad) {
+        m_market->triggerPopularAutoLoadIfIdle();
+    }
     focusCurrentPage();
 }
 
@@ -464,6 +497,20 @@ void MainWindow::setContentController(application::ContentController* controller
     }
 }
 
+void MainWindow::setPopularModpacksController(application::PopularModpacksController* controller)
+{
+    if (m_popularModpacksController == controller) {
+        return;
+    }
+    m_popularModpacksController = controller;
+    m_market->setPopularModpacksController(controller);
+}
+
+void MainWindow::setMarketAutoLoadEnabled(bool enabled)
+{
+    m_marketAutoLoad = enabled;
+}
+
 void MainWindow::setModpackController(application::ModpackController* controller)
 {
     if (m_modpackController == controller) {
@@ -475,6 +522,7 @@ void MainWindow::setModpackController(application::ModpackController* controller
     m_modpackController = controller;
     if (!controller) {
         m_home->setModpackAvailable(false);
+        m_market->setModpackImportAvailable(false);
         return;
     }
     connect(controller, &application::ModpackController::changed,
@@ -487,8 +535,10 @@ void MainWindow::setModpackController(application::ModpackController* controller
         }
         m_modpackController = nullptr;
         m_home->setModpackAvailable(false);
+        m_market->setModpackImportAvailable(false);
     });
     m_home->setModpackAvailable(true);
+    m_market->setModpackImportAvailable(true);
     m_home->setModpackSnapshot(controller->snapshot());
 }
 

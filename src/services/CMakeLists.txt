@@ -39,7 +39,14 @@ if(HUSTMCL_BUILD_DESKTOP OR HUSTMCL_BUILD_BACKEND)
         offline_session.cpp
         json_settings_store.cpp
         file_acquirer.cpp
+        market_http.cpp
+        market_http.h
         modrinth_content.cpp
+        curseforge_content.cpp
+        hangar_content.cpp
+        ftb_content.cpp
+        technic_content.cpp
+        multi_market_content.cpp
         content_download_store.cpp
         modpack_archive.cpp
         modpack_io.cpp
@@ -87,6 +94,15 @@ if(HUSTMCL_BUILD_DESKTOP OR HUSTMCL_BUILD_BACKEND)
         target_link_libraries(content_services_tests PRIVATE hustmcl_runtime Qt6::Network)
         add_test(NAME services.content_market COMMAND content_services_tests)
         set_tests_properties(services.content_market PROPERTIES TIMEOUT 30)
+        add_executable(multi_market_services_tests ${PROJECT_SOURCE_DIR}/tests/services/multi_market_services_tests.cpp)
+        target_link_libraries(multi_market_services_tests PRIVATE hustmcl_runtime Qt6::Network)
+        if(MSVC)
+            target_compile_options(multi_market_services_tests PRIVATE /W4 /WX /utf-8 /permissive-)
+        else()
+            target_compile_options(multi_market_services_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME services.multi_market COMMAND multi_market_services_tests)
+        set_tests_properties(services.multi_market PROPERTIES TIMEOUT 30)
         add_executable(game_process_fixture ${PROJECT_SOURCE_DIR}/tests/services/game_process_fixture.cpp)
         target_link_libraries(game_process_fixture PRIVATE Qt6::Core)
         add_executable(json_settings_store_tests ${PROJECT_SOURCE_DIR}/tests/services/json_settings_store_tests.cpp)

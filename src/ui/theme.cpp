@@ -792,6 +792,9 @@ QLabel#AccountMessage[error="true"] {
 QLineEdit#PlayerNameInput,
 QLineEdit#MarketSearchInput,
 QLineEdit#MarketVersionInput,
+QLineEdit#PopularVersionInput,
+QLineEdit#MarketDownloadLink,
+QLineEdit#PopularDownloadUrl,
 QSpinBox#MemoryInput {
     min-height: 34px;
     padding: 0 9px;
@@ -815,20 +818,32 @@ QSpinBox#MemoryInput::up-button, QSpinBox#MemoryInput::down-button {
     background: @surfaceAlt@;
     border-left: 2px solid @border@;
 }
-QLineEdit#MarketVersionInput {
-    min-width: 146px;
+QLineEdit#MarketVersionInput,
+QLineEdit#PopularVersionInput {
+    min-width: 136px;
     max-width: 146px;
     font-family: "Cascadia Mono", "Consolas", monospace;
+}
+QLineEdit#MarketDownloadLink,
+QLineEdit#PopularDownloadUrl {
+    min-height: 30px;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+    color: @inkSoft@;
 }
 QLineEdit#PlayerNameInput:focus,
 QLineEdit#MarketSearchInput:focus,
 QLineEdit#MarketVersionInput:focus,
+QLineEdit#PopularVersionInput:focus,
+QLineEdit#MarketDownloadLink:focus,
+QLineEdit#PopularDownloadUrl:focus,
 QSpinBox#MemoryInput:focus {
     border: 2px solid @focus@;
 }
 QLineEdit#PlayerNameInput:disabled,
 QLineEdit#MarketSearchInput:disabled,
 QLineEdit#MarketVersionInput:disabled,
+QLineEdit#PopularVersionInput:disabled,
 QSpinBox#MemoryInput:disabled {
     background: @disabledBg@;
     color: @disabledText@;
@@ -837,7 +852,12 @@ QSpinBox#MemoryInput:disabled {
 
 QComboBox#LoginModeSelector,
 QComboBox#ThemeModeSelector,
+QComboBox#MarketProvider,
+QComboBox#MarketKind,
+QComboBox#MarketSort,
 QComboBox#MarketLoader,
+QComboBox#PopularProvider,
+QComboBox#PopularLoader,
 QComboBox#VanillaVersionCombo,
 QComboBox#ModpackInstanceCombo {
     min-height: 34px;
@@ -853,14 +873,24 @@ QComboBox#ModpackInstanceCombo {
 }
 QComboBox#LoginModeSelector:focus,
 QComboBox#ThemeModeSelector:focus,
+QComboBox#MarketProvider:focus,
+QComboBox#MarketKind:focus,
+QComboBox#MarketSort:focus,
 QComboBox#MarketLoader:focus,
+QComboBox#PopularProvider:focus,
+QComboBox#PopularLoader:focus,
 QComboBox#VanillaVersionCombo:focus,
 QComboBox#ModpackInstanceCombo:focus {
     border: 2px solid @focus@;
 }
 QComboBox#LoginModeSelector:disabled,
 QComboBox#ThemeModeSelector:disabled,
+QComboBox#MarketProvider:disabled,
+QComboBox#MarketKind:disabled,
+QComboBox#MarketSort:disabled,
 QComboBox#MarketLoader:disabled,
+QComboBox#PopularProvider:disabled,
+QComboBox#PopularLoader:disabled,
 QComboBox#VanillaVersionCombo:disabled,
 QComboBox#ModpackInstanceCombo:disabled {
     background: @disabledBg@;
@@ -869,7 +899,12 @@ QComboBox#ModpackInstanceCombo:disabled {
 }
 QComboBox#LoginModeSelector::drop-down,
 QComboBox#ThemeModeSelector::drop-down,
+QComboBox#MarketProvider::drop-down,
+QComboBox#MarketKind::drop-down,
+QComboBox#MarketSort::drop-down,
 QComboBox#MarketLoader::drop-down,
+QComboBox#PopularProvider::drop-down,
+QComboBox#PopularLoader::drop-down,
 QComboBox#VanillaVersionCombo::drop-down,
 QComboBox#ModpackInstanceCombo::drop-down {
     subcontrol-origin: padding;
@@ -880,7 +915,12 @@ QComboBox#ModpackInstanceCombo::drop-down {
 }
 QComboBox#LoginModeSelector::down-arrow,
 QComboBox#ThemeModeSelector::down-arrow,
+QComboBox#MarketProvider::down-arrow,
+QComboBox#MarketKind::down-arrow,
+QComboBox#MarketSort::down-arrow,
 QComboBox#MarketLoader::down-arrow,
+QComboBox#PopularProvider::down-arrow,
+QComboBox#PopularLoader::down-arrow,
 QComboBox#VanillaVersionCombo::down-arrow,
 QComboBox#ModpackInstanceCombo::down-arrow {
     image: none;
@@ -889,7 +929,12 @@ QComboBox#ModpackInstanceCombo::down-arrow {
 }
 QComboBox#LoginModeSelector QAbstractItemView,
 QComboBox#ThemeModeSelector QAbstractItemView,
+QComboBox#MarketProvider QAbstractItemView,
+QComboBox#MarketKind QAbstractItemView,
+QComboBox#MarketSort QAbstractItemView,
 QComboBox#MarketLoader QAbstractItemView,
+QComboBox#PopularProvider QAbstractItemView,
+QComboBox#PopularLoader QAbstractItemView,
 QComboBox#VanillaVersionCombo QAbstractItemView,
 QComboBox#ModpackInstanceCombo QAbstractItemView {
     background: @surface@;
@@ -899,9 +944,15 @@ QComboBox#ModpackInstanceCombo QAbstractItemView {
     selection-background-color: @primarySoft@;
     selection-color: @ink@;
 }
-QComboBox#MarketLoader {
-    min-width: 132px;
+QComboBox#MarketLoader, QComboBox#PopularLoader {
+    min-width: 124px;
     max-width: 148px;
+}
+QComboBox#MarketProvider, QComboBox#PopularProvider {
+    min-width: 132px;
+}
+QComboBox#MarketKind, QComboBox#MarketSort {
+    min-width: 112px;
 }
 
 /* ==================== 3D MINECRAFT BLOCK BUTTONS ==================== */
@@ -909,7 +960,16 @@ QComboBox#MarketLoader {
 QPushButton#DialogAction,
 QPushButton#AccountSignIn,
 QPushButton#AccountSignOut,
-QPushButton#MemoryPreset {
+QPushButton#MemoryPreset,
+QPushButton#MarketTabSearch,
+QPushButton#MarketTabPopular,
+QPushButton#MarketCopyLink,
+QPushButton#MarketOpenLink,
+QPushButton#MarketImportPack,
+QPushButton#PopularCopyLink,
+QPushButton#PopularOpenLink,
+QPushButton#PopularOpenPage,
+QPushButton#PopularImportPack {
     min-height: 34px;
     padding: 0 14px;
     background: @surfaceAlt@;
@@ -925,7 +985,16 @@ QPushButton#MemoryPreset {
 QPushButton#DialogAction:hover,
 QPushButton#AccountSignIn:hover,
 QPushButton#AccountSignOut:hover,
-QPushButton#MemoryPreset:hover {
+QPushButton#MemoryPreset:hover,
+QPushButton#MarketTabSearch:hover,
+QPushButton#MarketTabPopular:hover,
+QPushButton#MarketCopyLink:hover,
+QPushButton#MarketOpenLink:hover,
+QPushButton#MarketImportPack:hover,
+QPushButton#PopularCopyLink:hover,
+QPushButton#PopularOpenLink:hover,
+QPushButton#PopularOpenPage:hover,
+QPushButton#PopularImportPack:hover {
     background: @surface@;
     border-top-color: @primaryHi@;
     border-left-color: @primaryHi@;
@@ -933,7 +1002,16 @@ QPushButton#MemoryPreset:hover {
 QPushButton#DialogAction:pressed,
 QPushButton#AccountSignIn:pressed,
 QPushButton#AccountSignOut:pressed,
-QPushButton#MemoryPreset:pressed {
+QPushButton#MemoryPreset:pressed,
+QPushButton#MarketTabSearch:pressed,
+QPushButton#MarketTabPopular:pressed,
+QPushButton#MarketCopyLink:pressed,
+QPushButton#MarketOpenLink:pressed,
+QPushButton#MarketImportPack:pressed,
+QPushButton#PopularCopyLink:pressed,
+QPushButton#PopularOpenLink:pressed,
+QPushButton#PopularOpenPage:pressed,
+QPushButton#PopularImportPack:pressed {
     background: @sunken@;
     border-top: 2px solid @bevelLo@;
     border-left: 2px solid @bevelLo@;
@@ -943,13 +1021,31 @@ QPushButton#MemoryPreset:pressed {
 QPushButton#DialogAction:focus,
 QPushButton#AccountSignIn:focus,
 QPushButton#AccountSignOut:focus,
-QPushButton#MemoryPreset:focus {
+QPushButton#MemoryPreset:focus,
+QPushButton#MarketTabSearch:focus,
+QPushButton#MarketTabPopular:focus,
+QPushButton#MarketCopyLink:focus,
+QPushButton#MarketOpenLink:focus,
+QPushButton#MarketImportPack:focus,
+QPushButton#PopularCopyLink:focus,
+QPushButton#PopularOpenLink:focus,
+QPushButton#PopularOpenPage:focus,
+QPushButton#PopularImportPack:focus {
     border: 2px solid @focus@;
 }
 QPushButton#DialogAction:disabled,
 QPushButton#AccountSignIn:disabled,
 QPushButton#AccountSignOut:disabled,
-QPushButton#MemoryPreset:disabled {
+QPushButton#MemoryPreset:disabled,
+QPushButton#MarketTabSearch:disabled,
+QPushButton#MarketTabPopular:disabled,
+QPushButton#MarketCopyLink:disabled,
+QPushButton#MarketOpenLink:disabled,
+QPushButton#MarketImportPack:disabled,
+QPushButton#PopularCopyLink:disabled,
+QPushButton#PopularOpenLink:disabled,
+QPushButton#PopularOpenPage:disabled,
+QPushButton#PopularImportPack:disabled {
     background: @disabledBg@;
     border: 2px solid @disabledBorder@;
     color: @disabledText@;
@@ -959,7 +1055,9 @@ QPushButton#MemoryPreset {
     padding: 0 8px;
     font-family: "Cascadia Mono", "Consolas", monospace;
 }
-QPushButton#MemoryPreset[active="true"] {
+QPushButton#MemoryPreset[active="true"],
+QPushButton#MarketTabSearch[active="true"],
+QPushButton#MarketTabPopular[active="true"] {
     background: @primarySoft@;
     border: 2px solid @primary@;
     color: @okText@;
@@ -967,7 +1065,7 @@ QPushButton#MemoryPreset[active="true"] {
 }
 
 /* Market Search Emerald/Lapis Action */
-QPushButton#MarketSearch {
+QPushButton#MarketSearch, QPushButton#PopularRefresh {
     min-height: 34px;
     min-width: 74px;
     padding: 0 16px;
@@ -981,17 +1079,17 @@ QPushButton#MarketSearch {
     font-size: 13px;
     font-weight: 700;
 }
-QPushButton#MarketSearch:hover {
+QPushButton#MarketSearch:hover, QPushButton#PopularRefresh:hover {
     background: @primaryHover@;
 }
-QPushButton#MarketSearch:pressed {
+QPushButton#MarketSearch:pressed, QPushButton#PopularRefresh:pressed {
     background: @primaryLo@;
     padding-top: 1px;
 }
-QPushButton#MarketSearch:focus {
+QPushButton#MarketSearch:focus, QPushButton#PopularRefresh:focus {
     border: 2px solid @focus@;
 }
-QPushButton#MarketSearch:disabled {
+QPushButton#MarketSearch:disabled, QPushButton#PopularRefresh:disabled {
     background: @disabledBg@;
     border: 2px solid @disabledBorder@;
     color: @disabledText@;
@@ -1083,7 +1181,7 @@ QPushButton#CancelAction:disabled, QPushButton#AccountCancelSignIn:disabled {
 }
 
 /* ==================== MARKET LISTS & DETAIL ==================== */
-QListWidget#MarketResults, QListWidget#MarketVersions {
+QListWidget#MarketResults, QListWidget#MarketVersions, QListWidget#PopularResults {
     background: @sunken@;
     border-top: 2px solid @bevelLo@;
     border-left: 2px solid @bevelLo@;
@@ -1094,20 +1192,32 @@ QListWidget#MarketResults, QListWidget#MarketVersions {
     color: @ink@;
     font-size: 12.5px;
 }
-QListWidget#MarketResults::item, QListWidget#MarketVersions::item {
+QListWidget#MarketResults::item, QListWidget#MarketVersions::item, QListWidget#PopularResults::item {
     padding: 7px 9px;
     border-bottom: 1px solid @lineSubtle@;
 }
-QListWidget#MarketResults::item:hover, QListWidget#MarketVersions::item:hover {
+QListWidget#MarketResults::item:hover, QListWidget#MarketVersions::item:hover, QListWidget#PopularResults::item:hover {
     background: @surfaceAlt@;
 }
-QListWidget#MarketResults::item:selected, QListWidget#MarketVersions::item:selected {
+QListWidget#MarketResults::item:selected, QListWidget#MarketVersions::item:selected, QListWidget#PopularResults::item:selected {
     background: @primarySoft@;
     color: @okText@;
     border-left: 3px solid @primary@;
 }
-QListWidget#MarketResults:focus, QListWidget#MarketVersions:focus {
+QListWidget#MarketResults:focus, QListWidget#MarketVersions:focus, QListWidget#PopularResults:focus {
     border: 2px solid @focus@;
+}
+QLabel#PopularStatusStrip {
+    color: @inkSoft@;
+    background: @sunken@;
+    border: 2px solid @border@;
+    padding: 6px 9px;
+    font-size: 11.5px;
+}
+QFrame#MarketLinkBox, QFrame#PopularLinkBox {
+    background: @surfaceAlt@;
+    border: 2px solid @border@;
+    border-radius: 0px;
 }
 QLabel#PagerLabel {
     color: @muted@;

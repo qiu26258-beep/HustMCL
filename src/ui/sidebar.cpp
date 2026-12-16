@@ -293,7 +293,7 @@ void Sidebar::updateMarketItem()
     auto* item = m_nav->item(kPageMarket);
     if (m_realMode && m_marketAvailable) {
         item->setFlags(item->flags() | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-        item->setToolTip(QStringLiteral("浏览 Modrinth 模组并下载文件。"));
+        item->setToolTip(QStringLiteral("浏览多平台模组与热门整合包，获取下载链接或下载校验文件。"));
     } else {
         item->setFlags(item->flags() & ~(Qt::ItemIsEnabled | Qt::ItemIsSelectable));
         item->setToolTip(m_realMode

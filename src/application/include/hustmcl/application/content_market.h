@@ -3,11 +3,12 @@
 #include <QObject>
 #include <QString>
 #include <functional>
+#include <optional>
 #include <variant>
 
 namespace hustmcl::application {
 enum class ContentError { None, InvalidRequest, Network, Timeout, InvalidResponse, RateLimited,
-    NotFound, Storage, Integrity, Cancelled, Conflict };
+    NotFound, Storage, Integrity, Cancelled, Conflict, ApiKeyRequired };
 template<class T> using ContentResult = std::variant<T, ContentError>;
 class ContentSource {
 public:
@@ -22,6 +23,8 @@ public:
 struct ContentDownloadRequest {
     std::string projectId, versionId;
     core::ContentFile file;
+    core::ContentProvider provider = core::ContentProvider::Modrinth;
+    core::ContentKind kind = core::ContentKind::Mod;
 };
 struct ContentDownloadResult { QString path; bool reused = false; };
 class ContentDownloadStore {

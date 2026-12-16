@@ -4,9 +4,11 @@ add_library(hustmcl_application STATIC
     authenticated_launch.cpp
     include/hustmcl/application/account.h
     content_market.cpp
+    popular_modpacks.cpp
     modpack_import.cpp
     include/hustmcl/application/modpack_import.h
     include/hustmcl/application/content_market.h
+    include/hustmcl/application/popular_modpacks.h
     launch_preparation.cpp
     file_acquisition.cpp
     batch_acquisition.cpp
@@ -41,6 +43,14 @@ if(BUILD_TESTING)
     add_executable(content_market_tests ${PROJECT_SOURCE_DIR}/tests/application/content_market_tests.cpp)
     target_link_libraries(content_market_tests PRIVATE hustmcl_application)
     add_test(NAME application.content_market COMMAND content_market_tests)
+    add_executable(popular_modpacks_tests ${PROJECT_SOURCE_DIR}/tests/application/popular_modpacks_tests.cpp)
+    target_link_libraries(popular_modpacks_tests PRIVATE hustmcl_application)
+    if(MSVC)
+        target_compile_options(popular_modpacks_tests PRIVATE /W4 /WX /utf-8 /permissive-)
+    else()
+        target_compile_options(popular_modpacks_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    add_test(NAME application.popular_modpacks COMMAND popular_modpacks_tests)
     add_executable(offline_controller_tests ${PROJECT_SOURCE_DIR}/tests/application/offline_controller_tests.cpp)
     target_link_libraries(offline_controller_tests PRIVATE hustmcl_application)
     add_test(NAME application.offline_controller COMMAND offline_controller_tests)

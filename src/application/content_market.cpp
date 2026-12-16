@@ -4,6 +4,23 @@
 #include <algorithm>
 
 namespace hustmcl::application {
+namespace {
+bool versionUsable(const core::ContentVersion& version, const core::ContentQuery& query) {
+    if (!core::contentCompatible(version, query)) return false;
+    if (query.provider == core::ContentProvider::Modrinth) {
+        return core::contentDownloadFile(version, query).has_value();
+    }
+    if (query.provider == core::ContentProvider::Ftb || query.provider == core::ContentProvider::Technic) {
+        return core::validContentId(query.provider, version.id) &&
+               core::validSafeExternalUrl(version.downloadUrl, query.provider == core::ContentProvider::Technic);
+    }
+    if (core::contentDownloadFile(version, query).has_value()) return true;
+    return core::validContentId(query.provider, version.id) &&
+           (core::validSafeExternalUrl(version.downloadUrl, false) ||
+            core::validSafeExternalUrl(version.pageUrl, false));
+}
+} // namespace
+
 ContentController::ContentController(ContentSource& source, ContentDownloadStore& files, QObject* parent)
     : QObject(parent), source_(source), files_(files) {}
 ContentController::~ContentController() {
@@ -39,7 +56,9 @@ bool ContentController::search(const core::ContentQuery& q) {
 }
 bool ContentController::selectProject(const QString& projectId) {
     if (fileBusy()) return false;
-    const auto found = std::find_if(state_.page.projects.begin(), state_.page.projects.end(), [&](const auto& p) { return p.id == projectId.toStdString(); });
+    const auto found = std::find_if(state_.page.projects.begin(), state_.page.projects.end(), [&](const auto& p) {
+        return p.id == projectId.toStdString() && p.provider == state_.query.provider;
+    });
     if (found == state_.page.projects.end()) return false;
     const auto project = *found;
     const auto id = begin(ContentPhase::LoadingVersions);
@@ -50,7 +69,9 @@ bool ContentController::selectProject(const QString& projectId) {
         if (guard->state_.phase == ContentPhase::Cancelling) { guard->fail(ContentError::Cancelled); return; }
         if (const auto* e = std::get_if<ContentError>(&result)) { guard->fail(*e); return; }
         auto versions = std::get<std::vector<core::ContentVersion>>(std::move(result));
-        std::erase_if(versions, [&](const auto& v) { return v.projectId != guard->state_.selectedProject->id || !core::contentDownloadFile(v, guard->state_.query); });
+        std::erase_if(versions, [&](const auto& v) {
+            return v.projectId != guard->state_.selectedProject->id || !versionUsable(v, guard->state_.query);
+        });
         guard->state_.versions = std::move(versions); guard->state_.phase = ContentPhase::Ready; emit guard->changed(guard->state_);
     });
     return true;
@@ -61,7 +82,12 @@ bool ContentController::download(const QString& versionId) {
     if (found == state_.versions.end()) return false;
     const auto file = core::contentDownloadFile(*found, state_.query);
     if (!file) return false;
-    const ContentDownloadRequest request{state_.selectedProject->id, found->id, *file};
+    ContentDownloadRequest request;
+    request.projectId = state_.selectedProject->id;
+    request.versionId = found->id;
+    request.file = *file;
+    request.provider = state_.selectedProject->provider;
+    request.kind = state_.query.kind;
     const auto id = begin(ContentPhase::Downloading); emit changed(state_);
     const QPointer<ContentController> guard(this);
     files_.acquire(id, request, [guard, id](ContentResult<ContentDownloadResult> result) {

@@ -10,6 +10,7 @@ namespace hustmcl::application {
 class ContentController;
 class FrontendGateway;
 class ModpackController;
+class PopularModpacksController;
 }
 
 class QCloseEvent;
@@ -58,6 +59,8 @@ public:
     void setDecorationsVisible(bool visible);
     void refreshFromGateway();
     void setContentController(application::ContentController* controller);
+    void setPopularModpacksController(application::PopularModpacksController* controller);
+    void setMarketAutoLoadEnabled(bool enabled);
     void setModpackController(application::ModpackController* controller);
 
     ui::theme::ThemeMode themeMode() const;
@@ -103,7 +106,9 @@ private:
 
     application::FrontendGateway* m_gateway = nullptr;
     application::ContentController* m_contentController = nullptr;
+    application::PopularModpacksController* m_popularModpacksController = nullptr;
     application::ModpackController* m_modpackController = nullptr;
+    bool m_marketAutoLoad = true;
     Mode m_mode = Mode::Real;
     QWidget* m_root = nullptr;
     ui::PixelTitleBar* m_titleBar = nullptr;

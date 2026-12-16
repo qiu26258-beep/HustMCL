@@ -8,10 +8,17 @@
 #include "hustmcl/services/json_settings_store.h"
 #include "hustmcl/services/account_service.h"
 #include "hustmcl/application/content_market.h"
+#include "hustmcl/application/popular_modpacks.h"
+#include "hustmcl/services/curseforge_content.h"
+#include "hustmcl/services/ftb_content.h"
+#include "hustmcl/services/hangar_content.h"
 #include "hustmcl/services/modrinth_content.h"
+#include "hustmcl/services/multi_market_content.h"
+#include "hustmcl/services/technic_content.h"
 #include "hustmcl/services/content_download_store.h"
 #include "hustmcl/services/file_acquirer.h"
 #include "hustmcl/services/modpack_workspace.h"
+#include "content_market_page.h"
 
 #include "theme.h"
 
@@ -144,6 +151,11 @@ int main(int argc, char** argv)
         QStringLiteral("Initial page: auto, home, checks, install, settings, logs or market."),
         QStringLiteral("page"),
         QStringLiteral("auto"));
+    QCommandLineOption marketTabOption(
+        QStringLiteral("market-tab"),
+        QStringLiteral("Initial market tab when opening market page: search or popular."),
+        QStringLiteral("tab"),
+        QStringLiteral("search"));
     QCommandLineOption screenshotOption(
         QStringLiteral("screenshot"),
         QStringLiteral("Render the window client to a PNG and exit."),
@@ -174,6 +186,7 @@ int main(int argc, char** argv)
     parser.addOption(usernameOption);
     parser.addOption(offlineOption);
     parser.addOption(pageOption);
+    parser.addOption(marketTabOption);
     parser.addOption(screenshotOption);
     parser.addOption(nativeScreenshotOption);
     parser.addOption(windowSizeOption);
@@ -242,6 +255,7 @@ int main(int argc, char** argv)
                                hustmcl::app::MainWindow::Mode mode,
                                std::optional<hustmcl::app::DemoScenario> scenario,
                                hustmcl::application::ContentController* content = nullptr,
+                               hustmcl::application::PopularModpacksController* popular = nullptr,
                                hustmcl::application::ModpackController* modpacks = nullptr) {
         hustmcl::app::MainWindow window(gateway, mode);
         if (parser.isSet(themeOption)) {
@@ -249,8 +263,13 @@ int main(int argc, char** argv)
                 hustmcl::ui::theme::themeModeFromKey(parser.value(themeOption)),
                 QTime::currentTime(), false);
         }
+        window.setMarketAutoLoadEnabled(!wantsScreenshot);
         window.setContentController(content);
+        window.setPopularModpacksController(popular);
         window.setModpackController(modpacks);
+        if (parser.value(marketTabOption).toLower() == QStringLiteral("popular")) {
+            window.contentMarketPage()->setViewMode(hustmcl::ui::ContentMarketPage::ViewMode::PopularModpacks);
+        }
         window.setDecorationsVisible(!noDecoration);
         window.setCurrentPage(initialPage(mode == hustmcl::app::MainWindow::Mode::Demo,
                                           scenario));
@@ -358,10 +377,23 @@ int main(int argc, char** argv)
     if (!wantsScreenshot) QTimer::singleShot(0, &controller, [&] {
         if (!controller.homeSnapshot().offlineMode) account.restore();
     });
-    hustmcl::services::ModrinthContentSource contentSource({});
+    hustmcl::services::ModrinthContentSource modrinthSource({});
+    hustmcl::services::CurseForgeContentSource::Options curseForgeOptions;
+    curseForgeOptions.apiKey = hustmcl::services::CurseForgeContentSource::apiKeyFromEnvironment();
+    hustmcl::services::CurseForgeContentSource curseForgeSource(curseForgeOptions);
+    hustmcl::services::HangarContentSource hangarSource({});
+    hustmcl::services::FtbContentSource ftbSource({});
+    hustmcl::services::TechnicContentSource technicSource({});
+    hustmcl::services::MultiMarketContentSource multiMarketSource(
+        {&modrinthSource, &curseForgeSource, &hangarSource, &ftbSource, &technicSource});
+    hustmcl::services::AggregatedPopularModpacksSource popularModpacksSource(
+        {&modrinthSource, &ftbSource, &technicSource, &curseForgeSource});
     hustmcl::services::QtFileAcquirer contentAcquirer({30000, false});
     hustmcl::services::QtContentDownloadStore contentFiles(dataRoot, contentAcquirer);
-    hustmcl::application::ContentController content(contentSource, contentFiles);
+    hustmcl::application::ContentController content(multiMarketSource, contentFiles);
+    hustmcl::services::QtFileAcquirer popularAcquirer({30000, false});
+    hustmcl::services::QtContentDownloadStore popularFiles(dataRoot, popularAcquirer);
+    hustmcl::application::PopularModpacksController popularModpacks(popularModpacksSource, popularFiles);
     hustmcl::services::QtModpackWorkspace workspace(dataRoot, javaPath, {});
     hustmcl::application::ModpackController modpacks(workspace,
         {gameVersion, QStringLiteral("我的原版世界"), gameVersion, dataRoot, gameVersion, javaPath});
@@ -376,5 +408,5 @@ int main(int argc, char** argv)
             source.selectInstance(instance);
             controller.selectInstance(instance);
         });
-    return runWindow(&controller, hustmcl::app::MainWindow::Mode::Real, std::nullopt, &content, &modpacks);
+    return runWindow(&controller, hustmcl::app::MainWindow::Mode::Real, std::nullopt, &content, &popularModpacks, &modpacks);
 }
